@@ -1,0 +1,9 @@
+{
+  "appId": "app.pairesmagiques.jeu",
+  "appName": "Les Paires Magiques",
+  "webDir": "www",
+  "backgroundColor": "#0C0829",
+  "android": {
+    "allowMixedContent": false
+  }
+}
