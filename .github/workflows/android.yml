@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      
 
       - name: Ranger les fichiers dans les bons dossiers
         run: python3 organize.py
