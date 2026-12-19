@@ -1,4 +1,4 @@
-import { AdMob, BannerAdSize, BannerAdPosition, MaxAdContentRating, BannerAdPluginEvents, InterstitialAdPluginEvents } from '@capacitor-community/admob';
+import { AdMob, BannerAdSize, BannerAdPosition, MaxAdContentRating, BannerAdPluginEvents, InterstitialAdPluginEvents, RewardAdPluginEvents } from '@capacitor-community/admob';
 
 var cfg = window.PM_ADS_CONFIG || {};
 var native = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -6,7 +6,7 @@ var EVERY = cfg.interstitialEvery || 3;
 var FREE_GAMES = cfg.freeGames == null ? 2 : cfg.freeGames;
 var MIN_GAP = (cfg.minSecondsBetween || 180) * 1000;
 
-var initPromise = null, interReady = false, games = 0, lastInter = 0, pending = null, wantBanner = false, bannerShown = false;
+var initPromise = null, interReady = false, games = 0, lastInter = 0, pending = null, wantBanner = false, bannerShown = false, rewardReady = false, rewardCb = null, rewardGot = false;
 
 function setAdHeight(h) {
   document.documentElement.style.setProperty('--ad-h', (h || 0) + 'px');
@@ -28,7 +28,13 @@ function init() {
     AdMob.addListener(InterstitialAdPluginEvents.FailedToLoad, function () { interReady = false; });
     AdMob.addListener(InterstitialAdPluginEvents.Dismissed, function () { interReady = false; release(); prepareInterstitial(); });
     AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, function () { interReady = false; release(); });
+    AdMob.addListener(RewardAdPluginEvents.Loaded, function () { rewardReady = true; });
+    AdMob.addListener(RewardAdPluginEvents.FailedToLoad, function () { rewardReady = false; });
+    AdMob.addListener(RewardAdPluginEvents.Rewarded, function () { rewardGot = true; });
+    AdMob.addListener(RewardAdPluginEvents.Dismissed, function () { rewardReady = false; prepareReward(); endReward(rewardGot, rewardGot ? '' : 'skipped'); });
+    AdMob.addListener(RewardAdPluginEvents.FailedToShow, function () { rewardReady = false; prepareReward(); endReward(false, 'unavailable'); });
     prepareInterstitial();
+    prepareReward();
     return true;
   }).catch(function () { return false; });
   return initPromise;
@@ -38,6 +44,12 @@ function prepareInterstitial() {
   if (!cfg.interstitialId) return;
   AdMob.prepareInterstitial({ adId: cfg.interstitialId, isTesting: !!cfg.testing, npa: true }).catch(function () { interReady = false; });
 }
+
+function prepareReward() {
+  if (!cfg.rewardedId) return;
+  AdMob.prepareRewardVideoAd({ adId: cfg.rewardedId, isTesting: !!cfg.testing, npa: true }).catch(function () { rewardReady = false; });
+}
+function endReward(ok, reason) { var cb = rewardCb; rewardCb = null; if (cb) cb(ok, reason); }
 
 function syncBanner() {
   init().then(function (ok) {
@@ -54,6 +66,16 @@ function syncBanner() {
 }
 
 window.PMAds = {
+  native: native,
+  /* Pub vidéo proposée au joueur en échange d'une aide (jamais imposée).
+     cb(true) = récompense méritée ; cb(false,'unavailable') = pas de pub prête ; cb(false,'skipped') = fermée trop tôt. */
+  showRewarded: function (cb) {
+    if (!native) { cb(true); return; }
+    if (!rewardReady) { prepareReward(); cb(false, 'unavailable'); return; }
+    rewardCb = cb; rewardGot = false;
+    AdMob.showRewardVideoAd().catch(function () { endReward(false, 'unavailable'); });
+    setTimeout(function () { if (rewardCb) endReward(false, 'unavailable'); }, 120000);
+  },
   /* Bannière uniquement sur l'accueil, jamais pendant une partie. */
   onScreen: function (name) { wantBanner = name === 'home'; syncBanner(); },
   /* Appelé à la fin d'une partie terminée (victoire ou temps écoulé). */

@@ -41,7 +41,7 @@ s = open(STRINGS, encoding='utf-8').read()
 if 'admob_app_id' not in s:
     s = must_replace(
         s, '</resources>',
-        '    <!-- Identifiant de TEST de Google. Remplacez-le par votre identifiant d\'application AdMob avant la publication. -->\n    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>\n</resources>',
+        '    <!-- Identifiant d\'application AdMob des Paires Magiques. -->\n    <string name="admob_app_id">ca-app-pub-9960063260098274~2432690121</string>\n</resources>',
         'chaîne admob_app_id')
 open(STRINGS, 'w', encoding='utf-8').write(s)
 print('Projet Android préparé.')

@@ -78,6 +78,9 @@ button { font: inherit; color: inherit; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--gold-deep); }
 .btn.alt { background: var(--violet); color: #fff; box-shadow: 0 5px 0 var(--violet-deep); }
 .btn.alt:active { box-shadow: 0 1px 0 var(--violet-deep); }
+.peek { align-self: center; min-height: 52px; padding: 0 22px; font-size: 1.15rem; }
+.adtag { display: none; margin-left: 8px; padding: 2px 7px; border-radius: 8px; background: var(--gold); color: #2b1b00; font-size: .7rem; font-style: normal; font-weight: 800; letter-spacing: .05em; }
+body.native .adtag { display: inline-block; }
 .btn.big { width: 100%; min-height: 66px; font-size: 1.7rem; border-radius: 22px; }
 .iconbtn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; min-width: 46px; padding: 0 14px;
@@ -280,6 +283,7 @@ h1 span { display: block; color: var(--gold); }
 
     <div class="board" id="board" aria-label="Cartes"></div>
     <p class="hint" id="hint" aria-live="polite"></p>
+    <button type="button" class="btn alt peek" id="peek">Coup d’œil<i class="adtag">PUB</i></button>
   </main>
 </div>
 
@@ -496,11 +500,23 @@ h1 span { display: block; color: var(--gold); }
     shuffle(cards);
     S = { mode: settings.mode, subject: settings.subject, scores: [0, 0], used: {},
           level: level, cfg: cfg, cards: cards, up: [], lock: false, solved: 0, wrong: 0,
-          timeLeft: cfg.time, started: false, paused: false, over: false, turn: 0, tid: null };
+          timeLeft: cfg.time, peeked: false, extra: false, started: false, paused: false, over: false, turn: 0, tid: null };
     $('#sheet').hidden = true;
     renderBoard(); renderGauge(); renderTime(); renderPlayers();
     setHint(S.mode === 'duel' ? 'Retournez deux cartes. Chaque paire trouvée rapporte des points.' : 'Retournez deux cartes identiques pour gagner un défi.');
+    updatePeek();
     showScreen('game');
+  }
+
+  function updatePeek() { var b = $('#peek'); if (b) b.hidden = !S || S.peeked; }
+
+  /* Aide contre pub vidéo : proposée, jamais imposée ; si aucune pub n'est prête, l'aide est offerte. Sur le web, tout est gratuit. */
+  function withReward(done) {
+    if (!window.PMAds || !window.PMAds.native) { done(); return; }
+    window.PMAds.showRewarded(function (ok, reason) {
+      if (ok || reason === 'unavailable') done();
+      else setHint('Regardez la pub jusqu\u2019au bout pour recevoir l\u2019aide.');
+    });
   }
 
   function setLabel(c) { c.el.setAttribute('aria-label', (c.up || c.done) ? 'Carte : ' + c.id : 'Carte cachée'); }
@@ -667,8 +683,22 @@ h1 span { display: block; color: var(--gold); }
     if (window.PMAds) window.PMAds.gameFinished();
     if (S.mode === 'duel') { duelEnd(true); return; }
     var title = el('h2', null, 'Le temps est écoulé'); title.id = 'sheetTitle';
+    var extra = null;
+    if (S.mode !== 'duel' && !S.extra) {
+      extra = el('button', 'btn alt', '+30 secondes'); extra.type = 'button';
+      extra.append(el('i', 'adtag', 'PUB'));
+      extra.addEventListener('click', function () {
+        var g = S;
+        withReward(function () {
+          if (g !== S) return;
+          g.extra = true; g.over = false; g.timeLeft = 30; g.paused = false; g.lock = false;
+          $('#sheet').hidden = true; renderTime(); startTimer();
+          setHint('30 secondes en plus, courage !');
+        });
+      });
+    }
     var info = el('p', null, 'Vous avez rempli ' + S.solved + ' étoile' + (S.solved > 1 ? 's' : '') + ' sur ' + S.cfg.pairs + '. On réessaie ensemble ?');
-    showSheet([title, info, endActions(false)], '.btn');
+    showSheet(extra ? [title, info, extra, endActions(false)] : [title, info, endActions(false)], '.btn');
   }
   function showHelp() {
     var title = el('h2', null, 'Comment jouer'); title.id = 'sheetTitle';
@@ -689,6 +719,24 @@ h1 span { display: block; color: var(--gold); }
   }
 
   /* ---- Branchements ---- */
+  if (window.PMAds && window.PMAds.native) document.body.classList.add('native');
+  $('#peek').addEventListener('click', function () {
+    var g = S;
+    if (!g || g.over || g.lock || g.paused || g.up.length || g.peeked) return;
+    withReward(function () {
+      if (g !== S || g.over || g.lock) return;
+      g.peeked = true; g.lock = true; g.paused = true; updatePeek();
+      var hidden = g.cards.filter(function (c) { return !c.up && !c.done; });
+      hidden.forEach(function (c) { c.el.classList.add('up'); });
+      setHint('Regardez bien les cartes !');
+      setTimeout(function () {
+        if (g !== S) return;
+        hidden.forEach(function (c) { c.el.classList.remove('up'); });
+        g.lock = false; g.paused = false; setHint('À vous de jouer !');
+      }, 2500);
+    });
+  });
+
   $$('.segs [data-mode]').forEach(function (b) {
     b.addEventListener('click', function () {
       settings.mode = b.dataset.mode; renderHome();
